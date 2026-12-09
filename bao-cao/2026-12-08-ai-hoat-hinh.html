@@ -496,19 +496,20 @@ Phần 💡 và mục "Nhận định / Đề xuất" là suy luận của Ms. M
     el.addEventListener('touchend',function(){setTimeout(hide,1500)});
   });
   // Video: tự phát khi hiện trên màn hình hoặc rê chuột. TikTok giới hạn số lần tải trình phát (lỗi 429),
-  // nên: tải lần lượt từng video (cách nhau 1,5 giây), cuộn qua thì chỉ TẠM DỪNG chứ không xóa,
+  // nên: chỉ tải khi video nằm trên màn hình ≥ 1 giây (cuộn lướt qua không tải), tải lần lượt cách nhau 2 giây,
+  // bị chặn thì cả trang nghỉ 30 giây và tự thử lại 1 lần; cuộn qua thì chỉ TẠM DỪNG chứ không xóa,
   // giữ tối đa 12 (điện thoại 6) trình phát; lỗi hoặc 15 giây không phản hồi → hiện nút Thử lại / Xem trên TikTok.
-  var Q=[],busy=false,live=[],MAXL=window.innerWidth>=1000?12:6;
+  var Q=[],busy=false,live=[],nghi=0,MAXL=window.innerWidth>=1000?12:6;
   function src(id){return 'https://www.tiktok.com/player/v1/'+id+'?autoplay=1&muted=1&loop=1&controls=1&progress_bar=1&play_button=1&volume_control=1&fullscreen_button=1&description=0&music_info=0&rel=0&closed_caption=0'}
   function send(el,t){if(el._f&&el._f.contentWindow)el._f.contentWindow.postMessage({type:t,'x-tiktok-player':true},'*')}
   function want(el){el._want=true;if(el._f){if(el._ok)send(el,'play');return}if(el.classList.contains('err'))return;if(Q.indexOf(el)<0)Q.push(el);pump()}
-  function pump(){if(busy)return;var el;while(Q.length&&!(el=Q.shift())._want)el=null;if(!el)return;busy=true;make(el);setTimeout(function(){busy=false;pump()},1500)}
+  function pump(){if(busy)return;var w=nghi-Date.now();if(w>0){busy=true;setTimeout(function(){busy=false;pump()},w);return}var el;while(Q.length&&!(el=Q.shift())._want)el=null;if(!el)return;busy=true;make(el);setTimeout(function(){busy=false;pump()},2000)}
   function make(el){var f=document.createElement('iframe');f.src=src(el.dataset.id);f.allow='autoplay; encrypted-media; fullscreen; picture-in-picture';
     el._f=f;el._ok=false;el.appendChild(f);live.push(el);
     el._t=setTimeout(function(){if(!el._ok)fail(el)},15000);
     while(live.length>MAXL){var o=live.filter(function(a){return !a._want})[0]||live[0];drop(o)}}
   function drop(el){if(el._f){el._f.remove();el._f=null}el._ok=false;clearTimeout(el._t);live=live.filter(function(a){return a!==el})}
-  function fail(el){drop(el);el.classList.add('err')}
+  function fail(el){drop(el);nghi=Date.now()+30000;if(!el._retry){el._retry=1;var l=el.querySelector('.ld');if(l)l.textContent='TikTok đang giới hạn, tự thử lại sau ít giây…';if(el._want){Q.push(el);pump()}return}el.classList.add('err')}
   window.addEventListener('message',function(e){
     var o=e.origin||'';if(o!=='https://www.tiktok.com'&&o.slice(-11)!=='.tiktok.com')return;
     var el=live.filter(function(a){return a._f&&a._f.contentWindow===e.source})[0];if(!el)return;
@@ -516,8 +517,8 @@ Phần 💡 và mục "Nhận định / Đề xuất" là suy luận của Ms. M
     if(d.type==='onPlayerReady'){el._ok=true;clearTimeout(el._t);if(!el._want)send(el,'pause')}
     else if(d.type==='onPlayerError'||d.type==='onError')fail(el);
   });
-  var io=new IntersectionObserver(function(es){es.forEach(function(e){var el=e.target;if(e.isIntersecting)want(el);else{el._want=false;send(el,'pause')}})},{threshold:0.3});
+  var io=new IntersectionObserver(function(es){es.forEach(function(e){var el=e.target;clearTimeout(el._dw);if(e.isIntersecting)el._dw=setTimeout(function(){want(el)},1000);else{el._want=false;send(el,'pause')}})},{threshold:0.3});
   document.querySelectorAll('.player').forEach(function(el){io.observe(el);el.addEventListener('mouseenter',function(){want(el)});
-    el.querySelector('.retry').addEventListener('click',function(ev){ev.stopPropagation();el.classList.remove('err');want(el)})});
+    el.querySelector('.retry').addEventListener('click',function(ev){ev.stopPropagation();el.classList.remove('err');el._retry=0;nghi=0;want(el)})});
 })();
 </script></body></html>
